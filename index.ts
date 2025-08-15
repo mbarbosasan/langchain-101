@@ -1,4 +1,8 @@
-import { ChatPromptTemplate } from "@langchain/core/prompts";
+import { HumanMessage } from "@langchain/core/messages";
+import {
+  ChatPromptTemplate,
+  MessagesPlaceholder,
+} from "@langchain/core/prompts";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import "dotenv/config";
 import readline from "readline";
@@ -14,21 +18,21 @@ const model = new ChatGoogleGenerativeAI({
   apiKey: process.env.GEMINI_API_KEY!,
 });
 
+const prompt = ChatPromptTemplate.fromMessages([
+  [
+    "system",
+    "Vocé é um especialista no campeonato brasileiro de futebol, responda de forma ironica todas as perguntas do usuario",
+  ],
+  new MessagesPlaceholder("messages"),
+]);
+
+const chain = prompt.pipe(model);
+
+const messages: HumanMessage[] = [];
+
 async function answerUser(message: string) {
-  const promptTemplate = ChatPromptTemplate.fromMessages([
-    [
-      "system",
-      "Vocé é um especialista no campeonato brasileiro de futebol, responda de forma ironica todas as perguntas do usuario",
-    ],
-    [
-      "user",
-      "{text}"
-    ]
-  ]);
-  const promptValue = await promptTemplate.invoke({
-    text: message,
-  });
-  return await model.invoke(promptValue);
+  messages.push(new HumanMessage(message));
+  return await chain.invoke({ messages });
 }
 
 function startConversation() {
@@ -47,7 +51,6 @@ function startConversation() {
     } catch (error) {
       console.error("Erro ao obter resposta:", error);
     }
-
   });
 
   console.log("Você: "); // Prompt inicial
