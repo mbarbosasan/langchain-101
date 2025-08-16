@@ -1,38 +1,49 @@
 import { HumanMessage } from "@langchain/core/messages";
-import {
-  ChatPromptTemplate,
-  MessagesPlaceholder,
-} from "@langchain/core/prompts";
-import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import "dotenv/config";
 import readline from "readline";
+import { setupModel } from "./setup-model.js";
+import {
+  addTool,
+  answerToEverything,
+  subtractTool,
+  weatherInFortaleza,
+} from "./tools.js";
 
 const rl = readline.createInterface({
   input: process.stdin,
   output: process.stdout,
 });
 
-const model = new ChatGoogleGenerativeAI({
-  model: "gemini-2.5-flash",
-  temperature: 0.7,
-  apiKey: process.env.GEMINI_API_KEY!,
-});
-
-const prompt = ChatPromptTemplate.fromMessages([
-  [
-    "system",
-    "Vocé é um especialista no campeonato brasileiro de futebol, responda de forma ironica todas as perguntas do usuario",
-  ],
-  new MessagesPlaceholder("messages"),
+const chain = setupModel([
+  addTool,
+  subtractTool,
+  weatherInFortaleza,
+  answerToEverything,
 ]);
-
-const chain = prompt.pipe(model);
 
 const messages: HumanMessage[] = [];
 
+const toolsByName = {
+  add: addTool,
+  subtractTool: subtractTool,
+  weather: weatherInFortaleza,
+  answer: answerToEverything,
+};
+
 async function answerUser(message: string) {
   messages.push(new HumanMessage(message));
-  return await chain.invoke({ messages });
+  const response = await chain.invoke({ messages });
+  if (response.tool_calls && response.tool_calls.length) {
+    for (const toolCall of response.tool_calls) {
+      // @ts-expect-error
+      const selectedTool = toolsByName[toolCall.name];
+      const toolResponse = await selectedTool.invoke(toolCall);
+      messages.push(toolResponse);
+      return await chain.invoke({ messages });
+    }
+  } else {
+    return response;
+  }
 }
 
 function startConversation() {
@@ -46,14 +57,14 @@ function startConversation() {
     try {
       console.log("Processando sua pergunta...");
       const response = await answerUser(message);
-      console.log("AI: " + response.content);
-      console.log("\nVocê: "); // Prompt para a próxima pergunta
+      console.log("AI: " + response!.content);
+      console.log("\nVocê: ");
     } catch (error) {
       console.error("Erro ao obter resposta:", error);
     }
   });
 
-  console.log("Você: "); // Prompt inicial
+  console.log("Você: ");
 }
 
 startConversation();
